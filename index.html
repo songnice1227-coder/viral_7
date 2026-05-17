@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>소주 한잔</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #12121f;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ───── 어질어질 효과 ───── */
+    @keyframes wobble1 {
+      0%, 100% { transform: rotate(0deg) translate(0, 0); }
+      30%  { transform: rotate(0.6deg) translate(3px, -2px); }
+      70%  { transform: rotate(-0.5deg) translate(-2px, 1px); }
+    }
+    @keyframes wobble2 {
+      0%, 100% { transform: rotate(0deg) translate(0, 0); }
+      20%  { transform: rotate(1.8deg) translate(6px, -3px); }
+      50%  { transform: rotate(-1.2deg) translate(-5px, 4px); }
+      80%  { transform: rotate(1deg) translate(4px, -4px); }
+    }
+    @keyframes wobble3 {
+      0%, 100% { transform: rotate(0deg) translate(0, 0) scale(1); }
+      15%  { transform: rotate(3deg) translate(10px, -5px) scale(1.015); }
+      40%  { transform: rotate(-2.5deg) translate(-8px, 6px) scale(0.985); }
+      65%  { transform: rotate(3.5deg) translate(7px, -7px) scale(1.01); }
+      90%  { transform: rotate(-2deg) translate(-5px, 3px) scale(1); }
+    }
+    body.dizzy-1 {
+      animation: wobble1 4.5s ease-in-out infinite;
+      filter: blur(0.4px);
+    }
+    body.dizzy-2 {
+      animation: wobble2 2.8s ease-in-out infinite;
+      filter: blur(0.9px) brightness(0.95) hue-rotate(8deg);
+    }
+    body.dizzy-3 {
+      animation: wobble3 1.6s ease-in-out infinite;
+      filter: blur(1.8px) brightness(0.88) hue-rotate(15deg) saturate(1.4);
+    }
+
+    /* ───── 비네트 오버레이 ───── */
+    #drunkOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      opacity: 0;
+      transition: opacity 1.2s ease;
+      background: radial-gradient(ellipse at center,
+        transparent 35%, rgba(0,0,0,0.6) 100%
+      );
+    }
+    #drunkOverlay.active { opacity: 1; }
+
+    /* ───── 마신 병 수 표시 ───── */
+    #bottleCount {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      color: rgba(255,255,255,0.65);
+      font-size: 15px;
+      z-index: 50;
+    }
+
+    /* ───── 빈 병 히스토리 ───── */
+    #bottleHistory {
+      position: fixed;
+      bottom: 80px;
+      left: 16px;
+      display: flex;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 4px;
+      z-index: 50;
+      max-width: 40vw;
+    }
+    @keyframes bottlePop {
+      0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+      70%  { transform: scale(1.15) rotate(3deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 0.75; }
+    }
+    .history-bottle {
+      width: 32px;
+      height: auto;
+      filter: grayscale(40%) brightness(0.7);
+      animation: bottlePop 0.4s ease forwards;
+    }
+
+    /* ───── 씬 ───── */
+    .scene {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: clamp(16px, 5vw, 60px);
+      padding-bottom: 60px;
+      position: relative;
+      width: 100%;
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+
+    /* ───── 소주잔 (왼쪽) ───── */
+    .glass-wrapper {
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      transform-origin: bottom center;
+      transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                  opacity  0.35s ease;
+    }
+    .glass-wrapper.drinking {
+      transform: translateY(-100px) rotate(-18deg) scale(0.85);
+      opacity: 0.15;
+    }
+    .glass-container {
+      position: relative;
+      width: min(160px, 28vw);
+    }
+    .glass-empty {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+    .glass-full {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      clip-path: inset(100% 0 0 0);
+      transition: clip-path 0.45s ease;
+    }
+    .glass-full.fast { transition: clip-path 0.06s linear; }
+
+    /* ───── 소주병 (오른쪽) ───── */
+    .bottle-wrapper {
+      cursor: pointer;
+      transform-origin: 50% 65%;
+      transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.64, 1);
+      user-select: none;
+      position: relative;
+    }
+    /* 병이 들리면서 잔 위쪽으로 이동 후 기울어짐 */
+    .bottle-wrapper.pouring {
+      transform: translate(-8vw, -12vh) rotate(-52deg);
+    }
+    .bottle-wrapper img {
+      width: min(280px, 48vw);
+      height: auto;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* ───── 토스트 메시지 ───── */
+    @keyframes toastAnim {
+      0%   { opacity: 0; transform: translate(-50%, 10px); }
+      15%  { opacity: 1; transform: translate(-50%, 0); }
+      75%  { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -15px); }
+    }
+    .toast-msg {
+      position: fixed;
+      top: 28%;
+      left: 50%;
+      color: #fff;
+      font-size: 22px;
+      font-weight: bold;
+      text-shadow: 0 0 14px rgba(130,210,100,0.9);
+      animation: toastAnim 2.2s ease forwards;
+      pointer-events: none;
+      z-index: 100;
+      white-space: nowrap;
+    }
+
+    /* ───── 댓글 입력창 ───── */
+    .comment-bar {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      z-index: 60;
+      width: calc(100vw - 32px);
+      max-width: 420px;
+    }
+    .comment-input {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 18px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 28px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      backdrop-filter: blur(8px);
+      transition: border-color 0.2s;
+    }
+    .comment-input:focus { border-color: rgba(130,210,100,0.7); }
+    .comment-input::placeholder { color: rgba(255,255,255,0.42); }
+    .comment-btn {
+      padding: 11px 22px;
+      background: rgba(100,180,70,0.55);
+      border: none;
+      border-radius: 28px;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    .comment-btn:hover { background: rgba(100,180,70,0.85); }
+
+    /* ───── 떠오르는 댓글 ───── */
+    @keyframes floatUp {
+      0%   { opacity: 0; transform: translateY(0) scale(0.85); }
+      12%  { opacity: 1; transform: translateY(-25px) scale(1); }
+      72%  { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-200px) scale(0.92); }
+    }
+    .floating-comment {
+      position: fixed;
+      bottom: 80px;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 500;
+      text-shadow: 0 1px 6px rgba(0,0,0,0.85);
+      pointer-events: none;
+      animation: floatUp 3.8s ease forwards;
+      z-index: 45;
+      white-space: nowrap;
+      background: rgba(0,0,0,0.38);
+      padding: 7px 16px;
+      border-radius: 22px;
+      backdrop-filter: blur(5px);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="drunkOverlay"></div>
+  <div id="bottleCount"></div>
+  <div id="bottleHistory"></div>
+
+  <div class="scene">
+
+    <!-- 소주잔 (왼쪽) -->
+    <div class="glass-wrapper" id="glassWrapper">
+      <div class="glass-container">
+        <img src="images/glass_empty.png" alt="빈 소주잔" class="glass-empty">
+        <img src="images/glass_full.png" alt="가득 찬 소주잔" class="glass-full" id="glassFull">
+      </div>
+    </div>
+
+    <!-- 소주병 (오른쪽) -->
+    <div class="bottle-wrapper" id="bottle">
+      <img src="images/soju.png" alt="소주병">
+    </div>
+
+  </div>
+
+  <div class="comment-bar">
+    <input type="text" class="comment-input" id="commentInput"
+           placeholder="한 마디 남겨보세요..." maxlength="40">
+    <button class="comment-btn" id="commentBtn">남기기</button>
+  </div>
+
+  <audio id="drinkAudio" src="sounds/drink.mp3" preload="auto"></audio>
+  <audio id="pourAudio" src="sounds/pouring.mp3" preload="auto"></audio>
+
+  <script>
+    /* ── 설정 ──────────────────────────────────────── */
+    const FILL_STEP          = 1.5;  // 병 누르는 동안 틱당 채우는 양 (%)
+    const FILL_TICK          = 50;   // 채우기 틱 간격 (ms) → 한 잔 채우는 데 약 3.3초
+    const DRAIN_STEP         = 1.8;  // 마시는 동안 틱당 감소량 (%)
+    const DRAIN_TICK         = 55;   // 마시기 틱 간격 (ms)
+    const GLASSES_PER_BOTTLE = 7;    // 7잔 = 1병
+
+    /* ── 상태 ──────────────────────────────────────── */
+    let level         = 0;
+    let isDrinking    = false;
+    let isPouring     = false;
+    let pourInterval  = null;
+    let drainInterval = null;
+    let glassesDrunk  = 0;
+    let bottlesDown   = 0;
+
+    /* ── 요소 ──────────────────────────────────────── */
+    const bottle        = document.getElementById('bottle');
+    const glassWrapper  = document.getElementById('glassWrapper');
+    const glassFull     = document.getElementById('glassFull');
+    const drinkAudio    = document.getElementById('drinkAudio');
+    const pourAudio     = document.getElementById('pourAudio');
+    const commentInput  = document.getElementById('commentInput');
+    const commentBtn    = document.getElementById('commentBtn');
+    const bottleHistory = document.getElementById('bottleHistory');
+    const scene         = document.querySelector('.scene');
+
+    /* ── 레벨 세팅 ─────────────────────────────────── */
+    function setLevel(val, fast = false) {
+      level = Math.max(0, Math.min(100, val));
+      glassFull.classList.toggle('fast', fast);
+      glassFull.style.clipPath = `inset(${100 - level}% 0 0 0)`;
+    }
+
+    /* ── 병 누르기 → 붓기 시작 ─────────────────────── */
+    function startPouring() {
+      if (isPouring || level >= 100 || isDrinking) return;
+      isPouring = true;
+      bottle.classList.add('pouring');
+      try { pourAudio.currentTime = 0; pourAudio.loop = true; pourAudio.play(); } catch(e) {}
+
+      pourInterval = setInterval(() => {
+        if (level >= 100) {
+          stopPouring();
+        } else {
+          setLevel(level + FILL_STEP, true);
+        }
+      }, FILL_TICK);
+    }
+
+    function stopPouring() {
+      if (!isPouring) return;
+      isPouring = false;
+      bottle.classList.remove('pouring');
+      clearInterval(pourInterval);
+      pourInterval = null;
+      try { pourAudio.pause(); pourAudio.currentTime = 0; } catch(e) {}
+    }
+
+    bottle.addEventListener('mousedown', startPouring);
+    bottle.addEventListener('touchstart', e => {
+      e.preventDefault();
+      startPouring();
+    }, { passive: false });
+
+    /* ── 잔 누르기 → 마시기 시작 ──────────────────── */
+    function startDrinking() {
+      if (level <= 0 || isDrinking) return;
+      isDrinking = true;
+      glassWrapper.classList.add('drinking');
+      playGlug();
+
+      drainInterval = setInterval(() => {
+        if (level <= 0) {
+          stopDraining();
+          onGlassEmpty();
+        } else {
+          setLevel(level - DRAIN_STEP, true);
+        }
+      }, DRAIN_TICK);
+    }
+
+    function stopDraining() {
+      if (!isDrinking) return;
+      clearInterval(drainInterval);
+      drainInterval = null;
+      isDrinking = false;
+      glassWrapper.classList.remove('drinking');
+      stopGlug();
+    }
+
+    glassWrapper.addEventListener('mousedown', startDrinking);
+    glassWrapper.addEventListener('touchstart', e => {
+      e.preventDefault();
+      startDrinking();
+    }, { passive: false });
+
+    /* ── 공통 손 떼기 ───────────────────────────────── */
+    document.addEventListener('mouseup', () => {
+      if (isPouring) stopPouring();
+      if (isDrinking) stopDraining();
+    });
+    document.addEventListener('touchend', () => {
+      if (isPouring) stopPouring();
+      if (isDrinking) stopDraining();
+    });
+
+    /* ── 잔이 비었을 때 ─────────────────────────────── */
+    function onGlassEmpty() {
+      glassesDrunk++;
+      if (glassesDrunk >= GLASSES_PER_BOTTLE) {
+        glassesDrunk = 0;
+        bottlesDown++;
+        updateDizzy();
+        showToast();
+        addBottleToHistory();
+      }
+      // 잔은 자동으로 원위치(빈 잔 상태로 내려옴) — 다시 병을 기울여 채워야 함
+    }
+
+    /* ── 빈 병 히스토리에 추가 ──────────────────────── */
+    function addBottleToHistory() {
+      const img = document.createElement('img');
+      img.src = 'images/soju.png';
+      img.className = 'history-bottle';
+      img.alt = '빈 소주병';
+      bottleHistory.appendChild(img);
+    }
+
+    /* ── 어질어질 효과 ──────────────────────────────── */
+    function updateDizzy() {
+      document.body.classList.remove('dizzy-1', 'dizzy-2', 'dizzy-3');
+      const overlay = document.getElementById('drunkOverlay');
+
+      if (bottlesDown >= 3) {
+        document.body.classList.add('dizzy-3');
+        overlay.classList.add('active');
+      } else if (bottlesDown === 2) {
+        document.body.classList.add('dizzy-2');
+        overlay.classList.add('active');
+      } else if (bottlesDown === 1) {
+        document.body.classList.add('dizzy-1');
+      }
+
+      document.getElementById('bottleCount').textContent =
+        bottlesDown > 0 ? `${bottlesDown}병째` : '';
+    }
+
+    /* ── 토스트 메시지 ──────────────────────────────── */
+    function showToast() {
+      const pool = ['원샷!', '잘 드셨습니다~', '한 병 클리어!', '아직 멀쩡해?', '한 병 더?'];
+      const el = document.createElement('div');
+      el.className = 'toast-msg';
+      el.textContent = pool[Math.floor(Math.random() * pool.length)];
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2300);
+    }
+
+    /* ── 사운드 ─────────────────────────────────────── */
+    function playGlug() {
+      try {
+        drinkAudio.currentTime = 0;
+        drinkAudio.loop = true;
+        drinkAudio.play();
+      } catch(e) {}
+    }
+
+    function stopGlug() {
+      try {
+        drinkAudio.pause();
+        drinkAudio.currentTime = 0;
+      } catch(e) {}
+    }
+
+    /* ── 댓글 ───────────────────────────────────────── */
+    function submitComment() {
+      const text = commentInput.value.trim();
+      if (!text) return;
+      launchComment(text);
+      commentInput.value = '';
+    }
+
+    commentBtn.addEventListener('click', submitComment);
+    commentInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') submitComment();
+    });
+
+    function launchComment(text) {
+      const el = document.createElement('div');
+      el.className = 'floating-comment';
+      el.textContent = text;
+      const padding = 180;
+      el.style.left = (Math.random() * (window.innerWidth - padding * 2) + padding / 2) + 'px';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 3900);
+    }
+  </script>
+</body>
+</html>
